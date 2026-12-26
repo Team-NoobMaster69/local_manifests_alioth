@@ -1,0 +1,58 @@
+From 0dfb044e5108ad5ae21a21c7cb2ea8b635572035 Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Wed, 23 Dec 2026 07:58:34 -0300
+Subject: [PATCH 2/2] wifi-display: Recover faster from packet loss with Codec2
+
+The cyclic intra refresh is set up with OMX specific keys that Codec2
+ignores:
+
+  no c2 equivalents for intra-refresh-mode
+  no c2 equivalents for intra-refresh-CIR-mbs
+
+A lost packet can then corrupt or freeze the image until the next
+I-frame, up to 15 seconds later, unless the sink asks for one.
+
+Use intra-refresh-period, which both Codec2 and ACodec support, and
+send an I-frame every 2 seconds for encoders without intra refresh.
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../wifi-display/source/Converter.cpp         | 23 +++++--------------
+ 1 file changed, 6 insertions(+), 17 deletions(-)
+
+diff --git a/media/libstagefright/wifi-display/source/Converter.cpp b/media/libstagefright/wifi-display/source/Converter.cpp
+index 5502b06..85deeb1 100644
+--- a/media/libstagefright/wifi-display/source/Converter.cpp
++++ b/media/libstagefright/wifi-display/source/Converter.cpp
+@@ -173,24 +173,13 @@ status_t Converter::initEncoder() {
+         mOutputFormat->setInt32("bitrate", videoBitrate);
+         mOutputFormat->setInt32("bitrate-mode", OMX_Video_ControlRateConstant);
+         mOutputFormat->setInt32("frame-rate", 30);
+-        mOutputFormat->setInt32("i-frame-interval", 15);  // Iframes every 15 secs
++        mOutputFormat->setInt32("i-frame-interval", 2);  // Iframes every 2 secs
+ 
+-        // Configure encoder to use intra macroblock refresh mode
+-        mOutputFormat->setInt32("intra-refresh-mode", OMX_VIDEO_IntraRefreshCyclic);
+-
+-        int width, height, mbs;
+-        if (!mOutputFormat->findInt32("width", &width)
+-                || !mOutputFormat->findInt32("height", &height)) {
+-            return ERROR_UNSUPPORTED;
+-        }
+-
+-        // Update macroblocks in a cyclic fashion with 10% of all MBs within
+-        // frame gets updated at one time. It takes about 10 frames to
+-        // completely update a whole video frame. If the frame rate is 30,
+-        // it takes about 333 ms in the best case (if next frame is not an IDR)
+-        // to recover from a lost/corrupted packet.
+-        mbs = (((width + 15) / 16) * ((height + 15) / 16) * 10) / 100;
+-        mOutputFormat->setInt32("intra-refresh-CIR-mbs", mbs);
++        // Refresh the whole frame gradually, over 10 frames. If the frame rate
++        // is 30, it takes about 333 ms in the best case (if next frame is not
++        // an IDR) to recover from a lost/corrupted packet. This is optional,
++        // encoders that don't support it rely on the I-frames alone.
++        mOutputFormat->setInt32("intra-refresh-period", 10);
+     }
+ 
+     ALOGV("output format is '%s'", mOutputFormat->debugString(0).c_str());

@@ -1,0 +1,14 @@
+<manifest>
+    <!-- Trees -->
+    <project name="Team-NoobMaster69/android_device_xiaomi_alioth" path="device/xiaomi/alioth" revision="seventeen" remote="github" />
+    <project name="Team-NoobMaster69/android_device_xiaomi_sm8250-common" path="device/xiaomi/sm8250-common" revision="seventeen" remote="github" />
+    <project name="Team-NoobMaster69/android_kernel_xiaomi_sm8250" path="kernel/xiaomi/sm8250" revision="seventeen" remote="github" />
+    <project name="Team-NoobMaster69/proprietary_vendor_xiaomi_alioth" path="vendor/xiaomi/alioth" revision="seventeen" remote="github" />
+    <project name="Team-NoobMaster69/proprietary_vendor_xiaomi_sm8250-common" path="vendor/xiaomi/sm8250-common" revision="seventeen" remote="github" />
+
+    <!-- Additional Hardware -->
+    <project name="yaap/hardware_xiaomi" path="hardware/xiaomi" revision="seventeen" remote="github" />
+    <remove-project name="android_hardware_qcom_bootctrl" />
+    <project name="LineageOS/android_hardware_qcom_bootctrl" path="hardware/qcom/bootctrl" revision="lineage-24.0-caf" remote="github" />
+</manifest>
+

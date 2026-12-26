@@ -1,0 +1,95 @@
+From 8f7ca787846581b90edfaa5afea2bcc16f128baf Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Wed, 23 Dec 2026 10:40:05 -0300
+Subject: [PATCH] wifi-display: Support 1280x720 at 60 fps
+
+The source only offers resolutions up to 1280x720p30, although the sink
+may support 60 fps and the framework already creates a 60 Hz display.
+
+Offer 1280x720p60 as well. It is preferred when the sink supports it,
+other sinks keep using the same resolutions as before. Configure the
+encoder with the negotiated frame rate, which was fixed at 30 fps, and
+use 8 Mbps by default for the higher frame rate.
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../wifi-display/source/Converter.cpp         | 21 ++++++++++++-------
+ .../wifi-display/source/PlaybackSession.cpp   |  2 ++
+ .../wifi-display/source/WifiDisplaySource.cpp |  9 ++++++++
+ 3 files changed, 25 insertions(+), 7 deletions(-)
+
+diff --git a/media/libstagefright/wifi-display/source/Converter.cpp b/media/libstagefright/wifi-display/source/Converter.cpp
+index 85deeb1..d0a29fb 100644
+--- a/media/libstagefright/wifi-display/source/Converter.cpp
++++ b/media/libstagefright/wifi-display/source/Converter.cpp
+@@ -161,7 +161,14 @@ status_t Converter::initEncoder() {
+     }
+ 
+     int32_t audioBitrate = GetInt32Property("media.wfd.audio-bitrate", 128000);
+-    int32_t videoBitrate = GetInt32Property("media.wfd.video-bitrate", 5000000);
++
++    int32_t frameRate = 30;
++    if (!isAudio) {
++        mOutputFormat->findInt32("frame-rate", &frameRate);
++    }
++
++    int32_t videoBitrate = GetInt32Property(
++            "media.wfd.video-bitrate", frameRate > 30 ? 8000000 : 5000000);
+     mPrevVideoBitrate = videoBitrate;
+ 
+     ALOGI("using audio bitrate of %d bps, video bitrate of %d bps",
+@@ -172,14 +179,14 @@ status_t Converter::initEncoder() {
+     } else {
+         mOutputFormat->setInt32("bitrate", videoBitrate);
+         mOutputFormat->setInt32("bitrate-mode", OMX_Video_ControlRateConstant);
+-        mOutputFormat->setInt32("frame-rate", 30);
++        mOutputFormat->setInt32("frame-rate", frameRate);
+         mOutputFormat->setInt32("i-frame-interval", 2);  // Iframes every 2 secs
+ 
+-        // Refresh the whole frame gradually, over 10 frames. If the frame rate
+-        // is 30, it takes about 333 ms in the best case (if next frame is not
+-        // an IDR) to recover from a lost/corrupted packet. This is optional,
+-        // encoders that don't support it rely on the I-frames alone.
+-        mOutputFormat->setInt32("intra-refresh-period", 10);
++        // Refresh the whole frame gradually, over a third of a second. It
++        // takes about 333 ms in the best case (if next frame is not an IDR)
++        // to recover from a lost/corrupted packet. This is optional, encoders
++        // that don't support it rely on the I-frames alone.
++        mOutputFormat->setInt32("intra-refresh-period", frameRate / 3);
+     }
+ 
+     ALOGV("output format is '%s'", mOutputFormat->debugString(0).c_str());
+diff --git a/media/libstagefright/wifi-display/source/PlaybackSession.cpp b/media/libstagefright/wifi-display/source/PlaybackSession.cpp
+index d0f356d..f90f0ba 100644
+--- a/media/libstagefright/wifi-display/source/PlaybackSession.cpp
++++ b/media/libstagefright/wifi-display/source/PlaybackSession.cpp
+@@ -1052,6 +1052,8 @@ status_t WifiDisplaySource::PlaybackSession::addVideoSource(
+ 
+     source->setUseAbsoluteTimestamps();
+ 
++    CHECK_EQ(source->setFrameRate(framesPerSecond), (status_t)OK);
++
+     sp<RepeaterSource> videoSource =
+         new RepeaterSource(source, framesPerSecond);
+ 
+diff --git a/media/libstagefright/wifi-display/source/WifiDisplaySource.cpp b/media/libstagefright/wifi-display/source/WifiDisplaySource.cpp
+index 647f4fe..637194b 100644
+--- a/media/libstagefright/wifi-display/source/WifiDisplaySource.cpp
++++ b/media/libstagefright/wifi-display/source/WifiDisplaySource.cpp
+@@ -90,6 +90,15 @@ WifiDisplaySource::WifiDisplaySource(
+             VideoFormats::RESOLUTION_CEA, 5,
+             VideoFormats::PROFILE_CHP,  // Constrained High Profile
+             VideoFormats::LEVEL_32);    // Level 3.2
++
++    // Also enable 1280x720 p60, but not the resolutions between them, which
++    // include interlaced ones and 1920x1080 at lower frame rates.
++    mSupportedSourceVideoFormats.setResolutionEnabled(
++            VideoFormats::RESOLUTION_CEA, 6);
++    mSupportedSourceVideoFormats.setProfileLevel(
++            VideoFormats::RESOLUTION_CEA, 6,
++            VideoFormats::PROFILE_CHP,  // Constrained High Profile
++            VideoFormats::LEVEL_32);    // Level 3.2
+ }
+ 
+ WifiDisplaySource::~WifiDisplaySource() {
