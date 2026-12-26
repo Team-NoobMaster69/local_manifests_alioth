@@ -1,0 +1,85 @@
+From 34b0aaae6eec5951d63273786bd2e12cc5395e01 Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Sat, 26 Dec 2026 17:39:19 -0300
+Subject: [PATCH 3/3] graphics: Override the Material 3 Expressive font
+ families
+
+Much of the Android 17 interface uses the variable-* and gsf-*
+families, which are all Google Sans Flex. The selected font only covers
+the config_*FontFamily strings, sans-serif and a few google-sans
+families, so SystemUI and many apps still mix it with Google Sans Flex.
+
+Override those families and the rest of the google-sans ones, and keep
+the weight that each of them has in the font config. Leave out the
+clock families, since the clocks animate font axes, and the italic
+ones. Do nothing when Google Sans itself is the selected font.
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ graphics/java/android/graphics/Typeface.java | 45 ++++++++++++++++++++
+ 1 file changed, 45 insertions(+)
+
+diff --git a/graphics/java/android/graphics/Typeface.java b/graphics/java/android/graphics/Typeface.java
+index 0a11e9d2..552bfb4c 100644
+--- a/graphics/java/android/graphics/Typeface.java
++++ b/graphics/java/android/graphics/Typeface.java
+@@ -1627,6 +1627,46 @@ public class Typeface {
+                 base.getSystemFontFamilyName());
+     }
+ 
++    /**
++     * Overrides the remaining Google Sans families, such as the ones of the Material 3 Expressive
++     * type scale (variable-title-medium, gsf-body-large-emphasized and so on). Each one keeps the
++     * weight it has in the font config.
++     */
++    @GuardedBy("SYSTEM_FONT_MAP_LOCK")
++    private static void overrideGoogleSansFamiliesLocked(@NonNull Typeface body,
++            @NonNull Typeface headline, @NonNull Map<String, Typeface> overrides) {
++        // The families share a few weights, so share the aliases as well
++        final SparseArray<Typeface> bodyAliases = new SparseArray<>();
++        final SparseArray<Typeface> headlineAliases = new SparseArray<>();
++        for (Map.Entry<String, Typeface> entry : sSystemFontMap.entrySet()) {
++            final String name = entry.getKey();
++            if (!name.startsWith("variable-") && !name.startsWith("gsf-")
++                    && !name.startsWith("google-sans")) {
++                continue;
++            }
++            // The clocks animate font axes that the selected font may not have
++            if (name.contains("clock") || overrides.containsKey(name)) {
++                continue;
++            }
++            final Typeface original = entry.getValue();
++            if (original.isItalic()) {
++                continue;
++            }
++            final boolean isBody = name.contains("-body-") || name.contains("-label-")
++                    || name.startsWith("google-sans-text");
++            final SparseArray<Typeface> aliases = isBody ? bodyAliases : headlineAliases;
++            final int weight = original.getWeight();
++            Typeface alias = aliases.get(weight);
++            if (alias == null) {
++                // These are families, not aliases, so a bold one is already in the bold style
++                alias = create(createWeightAlias(isBody ? body : headline, weight), weight,
++                        false /* italic */);
++                aliases.put(weight, alias);
++            }
++            overrides.put(name, alias);
++        }
++    }
++
+     /** @hide */
+     public static void updateDefaultFont(Resources res) {
+         final String familyName =
+@@ -1672,6 +1712,11 @@ public class Typeface {
+ 
+                 overrides.put("google-sans", createWeightAlias(headlineTypeface, 400));
+                 overrides.put("google-sans-medium", createWeightAlias(headlineTypeface, 500));
++
++                // Unless Google Sans is the selected font, replace the rest of its families too
++                if (!familyName.startsWith("google-sans")) {
++                    overrideGoogleSansFamiliesLocked(typeface, headlineTypeface, overrides);
++                }
+             }
+             sSystemFontOverrides = overrides;
+ 

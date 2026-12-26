@@ -1,0 +1,77 @@
+From ffa1796efa3f09f0da9f2d7465aed25d5138b62d Mon Sep 17 00:00:00 2001
+From: Adithya R <gh0strider.2k18.reborn@gmail.com>
+Date: Fri, 22 Mar 2024 15:52:28 +0530
+Subject: [PATCH 2/3] graphics: Override google fonts with user-selected
+ overlays
+
+Similar to "graphics: Override system fonts with user-selected overlays"
+Google Sans is hardcoded in a lot of places, replace those too.
+
+[Vhmit: adapted to YAAP on Android 17: some of our fonts use a bold
+ family for the headlines, so keep the weight of the replaced family.]
+
+Change-Id: I2d0c75a12f58aee232b44e0740d140c4b2dc051b
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ graphics/java/android/graphics/Typeface.java | 22 ++++++++++++++++++--
+ 1 file changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/graphics/java/android/graphics/Typeface.java b/graphics/java/android/graphics/Typeface.java
+index fe83d736..0a11e9d2 100644
+--- a/graphics/java/android/graphics/Typeface.java
++++ b/graphics/java/android/graphics/Typeface.java
+@@ -173,9 +173,11 @@ public class Typeface {
+     // For dynamic default font styles. Replaced as a whole when the selected font changes.
+     private static volatile Map<String, Typeface> sSystemFontOverrides = Collections.emptyMap();
+ 
+-    /** The family that the default typefaces currently use. */
++    /** The families that the default typefaces and the headlines currently use. */
+     @GuardedBy("SYSTEM_FONT_MAP_LOCK")
+     private static String sSelectedFontFamily = null;
++    @GuardedBy("SYSTEM_FONT_MAP_LOCK")
++    private static String sSelectedHeadlineFontFamily = null;
+ 
+     /** The default family as installed, since sSystemFontMap only has its placeholder. */
+     @GuardedBy("SYSTEM_FONT_MAP_LOCK")
+@@ -1629,17 +1631,26 @@ public class Typeface {
+     public static void updateDefaultFont(Resources res) {
+         final String familyName =
+                 res.getString(com.android.internal.R.string.config_bodyFontFamily);
++        final String headlineFamilyName =
++                res.getString(com.android.internal.R.string.config_headlineFontFamily);
+         synchronized (SYSTEM_FONT_MAP_LOCK) {
+-            if (sInstalledDefaultTypeface == null || familyName.equals(sSelectedFontFamily)) {
++            if (sInstalledDefaultTypeface == null || (familyName.equals(sSelectedFontFamily)
++                    && headlineFamilyName.equals(sSelectedHeadlineFontFamily))) {
+                 return;
+             }
+             final Typeface typeface = getInstalledTypefaceLocked(familyName);
++            Typeface headlineTypeface = getInstalledTypefaceLocked(headlineFamilyName);
+             if (typeface == null) {
+                 // This should never happen, but if the system font family name is invalid, just
+                 // return instead of crashing the app.
+                 return;
+             }
++            if (headlineTypeface == null) {
++                // Fallback to body font
++                headlineTypeface = typeface;
++            }
+             sSelectedFontFamily = familyName;
++            sSelectedHeadlineFontFamily = headlineFamilyName;
+ 
+             // Static typefaces in public API
+             SANS_SERIF.replacePendingTypeface(typeface);
+@@ -1654,6 +1665,13 @@ public class Typeface {
+                 overrides.put("sans-serif-light", createWeightAlias(typeface, 300));
+                 overrides.put("sans-serif-medium", createWeightAlias(typeface, 500));
+                 overrides.put("sans-serif-black", createWeightAlias(typeface, 900));
++
++                // Replace google fonts
++                overrides.put("google-sans-text", createWeightAlias(typeface, 400));
++                overrides.put("google-sans-text-medium", createWeightAlias(typeface, 500));
++
++                overrides.put("google-sans", createWeightAlias(headlineTypeface, 400));
++                overrides.put("google-sans-medium", createWeightAlias(headlineTypeface, 500));
+             }
+             sSystemFontOverrides = overrides;
+ 

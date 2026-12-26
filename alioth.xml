@@ -9,6 +9,6 @@
     <!-- Additional Hardware -->
     <project name="yaap/hardware_xiaomi" path="hardware/xiaomi" revision="seventeen" remote="github" />
     <remove-project name="android_hardware_qcom_bootctrl" />
-    <project name="LineageOS/android_hardware_qcom_bootctrl" path="hardware/qcom/bootctrl" revision="lineage-24.0-caf" remote="github" />
+    <project name="LineageOS/android_hardware_qcom_bootctrl" path="hardware/qcom-caf/bootctrl" revision="lineage-24.0-caf" remote="github" />
 </manifest>
 
