@@ -1,10 +1,8 @@
-# Local Manifests from alioth
-
 ## How to use
 
 1. Clone this manifest repository into `.repo/local_manifests`:
    ```bash
-   git clone https://github.com/Team-NoobMaster69/local_manifests_alioth.git.git -b yaap-seventeen .repo/local_manifests
+   git clone https://github.com/Team-NoobMaster69/local_manifests_alioth.git -b yaap-seventeen .repo/local_manifests
    ```
 
 2. Sync the repositories:
