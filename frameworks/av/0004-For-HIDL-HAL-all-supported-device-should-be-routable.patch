@@ -1,0 +1,53 @@
+From a13f950b9a16f677db4ff4126a4e3ab0a386f7ce Mon Sep 17 00:00:00 2001
+From: jiabin <jiabin@google.com>
+Date: Mon, 13 Jul 2026 21:06:44 +0000
+Subject: [PATCH] For HIDL HAL, all supported device should be routable.
+
+For HIDL HAL, libaudiohal cannot know if a mix port can be routable to a
+device port before a stream is opened. Instead, for HIDL HAL, all
+supported devices for a mix port should be routable.
+
+Test: atest audiopolicy_tests
+Bug: 529279517
+Flag: EXEMPT BUGFIX
+Change-Id: I413dd1d9c09d1e3be182660cee0105b11236d910
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ services/audiopolicy/managerdefault/AudioPolicyManager.cpp | 3 ++-
+ services/audiopolicy/tests/audiopolicymanager_tests.cpp    | 6 ++++++
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+index e96584d1d7..8a2af1d47d 100644
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+@@ -198,7 +198,8 @@ void AudioPolicyManager::addRoutableDeviceToProfiles(const sp<DeviceDescriptor>
+ 
+             // When flag is disabled or there is not dynamic profiles,
+             // routable should be equivalent to supported.
+-            bool isRoutable =
++            // For HIDL HAL, routable should be the same as supported.
++            bool isRoutable = hwModule->getHalVersionMajor() < 3 ? isSupported :
+                 !profile->hasDynamicAudioProfile() ||
+                 !com::android::media::audioserver::enable_strict_port_routing_checks() ||
+                 !com::android::media::audio::check_route_in_get_audio_mix_port() ||
+diff --git a/services/audiopolicy/tests/audiopolicymanager_tests.cpp b/services/audiopolicy/tests/audiopolicymanager_tests.cpp
+index b24f87436d..3db216a799 100644
+--- a/services/audiopolicy/tests/audiopolicymanager_tests.cpp
++++ b/services/audiopolicy/tests/audiopolicymanager_tests.cpp
+@@ -5779,6 +5779,12 @@ TEST_F_WITH_FLAGS(
+ }
+ 
+ class AudioPolicyManagerPortRoutingTest : public AudioPolicyManagerTestWithConfigurationFile {
++protected:
++    void SetUpManagerConfig() override {
++        ASSERT_NO_FATAL_FAILURE(AudioPolicyManagerTestWithConfigurationFile::SetUpManagerConfig());
++        mConfig->getHwModules().getModuleFromName(
++                AUDIO_HARDWARE_MODULE_ID_USB)->setHalVersion(3, 0);
++    }
+ };
+ 
+ TEST_F_WITH_FLAGS(
+-- 
+2.43.0
+
