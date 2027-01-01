@@ -1,0 +1,50 @@
+From 4b0b9026d7c8480a34cdeddd117aaf8a59c9fa40 Mon Sep 17 00:00:00 2001
+From: NurKeinNeid <nurkeinneid@derpfest.org>
+Date: Thu, 25 Dec 2025 01:25:01 +0100
+Subject: [PATCH] Launcher3: Fix MemInfoView padding
+
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../com/android/quickstep/views/MemInfoView.java  | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/quickstep/src/com/android/quickstep/views/MemInfoView.java b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+index f08b3bf227..44abbae5ba 100644
+--- a/quickstep/src/com/android/quickstep/views/MemInfoView.java
++++ b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+@@ -82,6 +82,9 @@ public class MemInfoView extends TextView implements Insettable {
+ 
+     String mTotalResult;
+ 
++    private int mOriginalPaddingLeft;
++    private int mOriginalPaddingRight;
++
+     private final MemoryWorker mWorker = new MemoryWorker(this);
+ 
+     public MemInfoView(Context context, AttributeSet attrs) {
+@@ -97,6 +100,10 @@ public class MemInfoView extends TextView implements Insettable {
+ 
+         mMemInfoText = context.getResources().getString(R.string.meminfo_text);
+         setListener(context);
++
++        // Store original padding from XML (read after super() which applies XML attributes)
++        mOriginalPaddingLeft = getPaddingLeft();
++        mOriginalPaddingRight = getPaddingRight();
+     }
+ 
+     @Override
+@@ -129,7 +136,13 @@ public class MemInfoView extends TextView implements Insettable {
+     }
+ 
+     private void updatePadding() {
+-        setPadding(mInsets.left, getPaddingTop(), mInsets.right, getPaddingBottom());
++        // For a centered view, we don't need horizontal insets
++        // Preserve the original XML padding (8dp) to prevent text cutoff
++        // Only update if we have stored original values, otherwise keep current padding
++        if (mOriginalPaddingLeft > 0 || mOriginalPaddingRight > 0) {
++            setPadding(mOriginalPaddingLeft, getPaddingTop(), mOriginalPaddingRight, getPaddingBottom());
++        }
++        // If original padding not set yet, don't override (preserves XML padding)
+     }
+ 
+     public void setDp(DeviceProfile dp) {

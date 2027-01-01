@@ -1,0 +1,144 @@
+From 62a503beef616df8ab9b26e55f44eead65078931 Mon Sep 17 00:00:00 2001
+From: minaripenguin <alexfinhart@gmail.com>
+Date: Sat, 20 Dec 2025 22:57:45 +0100
+Subject: [PATCH] Launcher3: Add toggle for memory info view
+
+[Vhmit]: Place the switch at the end of the Misc category of the YAAP
+settings.
+
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../launcher3/uioverrides/RecentsViewStateController.kt   | 4 +++-
+ .../launcher3/uioverrides/states/OverviewState.java       | 2 +-
+ .../fallback/FallbackRecentsStateController.java          | 4 +++-
+ .../src/com/android/quickstep/views/MemInfoView.java      | 8 +++++++-
+ res/values/yaap_strings.xml                               | 1 +
+ res/xml/launcher_preferences.xml                          | 6 ++++++
+ src/com/android/launcher3/LauncherPrefs.kt                | 1 +
+ 7 files changed, 22 insertions(+), 4 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt b/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt
+index 1e2d6b8537..5871112f09 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt
++++ b/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt
+@@ -20,6 +20,7 @@ import com.android.app.animation.Interpolators.AGGRESSIVE_EASE_IN_OUT
+ import com.android.app.animation.Interpolators.FINAL_FRAME
+ import com.android.app.animation.Interpolators.INSTANT
+ import com.android.app.animation.Interpolators.LINEAR
++import com.android.launcher3.LauncherPrefs
+ import com.android.launcher3.LauncherState
+ import com.android.launcher3.LauncherState.MEMINFO
+ import com.android.launcher3.anim.AnimatedFloat
+@@ -304,7 +305,8 @@ class RecentsViewStateController(private val launcher: QuickstepLauncher) :
+                 LINEAR,
+             )
+         }
+-        val memInfoAlpha = if (state.areElementsVisible(launcherUiState, MEMINFO)) 1f else 0f
++        val memInfoAlpha = if (state.areElementsVisible(launcherUiState, MEMINFO) &&
++                LauncherPrefs.RECENTS_MEMINFO.get(launcher)) 1f else 0f
+         propertySetter.setFloat(
+             launcher.getMemInfoView(),
+             MemInfoView.STATE_CTRL_ALPHA,
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java b/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
+index 4ff192a58a..174ab6005e 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
+@@ -119,7 +119,7 @@ public class OverviewState extends LauncherState {
+ 
+     @Override
+     public int getVisibleElements(LauncherUiState launcherUiState) {
+-        int elements = OVERVIEW_ACTIONS | MEMINFO | ADD_DESK_BUTTON;
++        int elements = OVERVIEW_ACTIONS | ADD_DESK_BUTTON;
+         boolean showFloatingSearch;
+         DeviceProfile dp = launcherUiState.getDeviceProfileRef().getValue();
+         if (dp.getDeviceProperties().isPhone()) {
+diff --git a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java
+index 1ffd6fc608..69c1269e6f 100644
+--- a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java
++++ b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java
+@@ -51,6 +51,7 @@ import com.android.launcher3.anim.PendingAnimation;
+ import com.android.launcher3.anim.PropertySetter;
+ import com.android.launcher3.statemanager.StateManager.StateHandler;
+ import com.android.launcher3.states.StateAnimationConfig;
++import com.android.launcher3.LauncherPrefs;
+ import com.android.quickstep.views.AddDesktopButton;
+ import com.android.quickstep.views.ClearAllButton;
+ import com.android.quickstep.views.MemInfoView;
+@@ -154,7 +155,8 @@ public class FallbackRecentsStateController implements StateHandler<RecentsState
+         setter.setFloat(mRecentsView, taskViewsFloat.first, isSplitSelectionState(state)
+                 ? mRecentsView.getSplitSelectTranslation() : 0, LINEAR);
+         setter.setFloat(mRecentsView, taskViewsFloat.second, 0, LINEAR);
+-        float memInfoAlpha = state.hasMemInfoView() ? 1 : 0;
++        float memInfoAlpha = (state.hasMemInfoView() &&
++                LauncherPrefs.RECENTS_MEMINFO.get(mRecentsViewContainer.asContext())) ? 1 : 0;
+         setter.setFloat(mRecentsViewContainer.getMemInfoView(), MemInfoView.STATE_CTRL_ALPHA,
+                 memInfoAlpha, LINEAR);
+     }
+diff --git a/quickstep/src/com/android/quickstep/views/MemInfoView.java b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+index e13a6d5213..42186c6bb0 100644
+--- a/quickstep/src/com/android/quickstep/views/MemInfoView.java
++++ b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+@@ -31,9 +31,10 @@ import android.widget.TextView;
+ 
+ import com.android.launcher3.anim.AlphaUpdateListener;
+ import com.android.launcher3.DeviceProfile;
++import com.android.launcher3.LauncherPrefs;
++import com.android.launcher3.R;
+ import com.android.launcher3.util.MultiValueAlpha;
+ import com.android.launcher3.util.NavigationMode;
+-import com.android.launcher3.R;
+ 
+ import java.lang.Runnable;
+ import java.math.BigDecimal;
+@@ -87,6 +88,11 @@ public class MemInfoView extends TextView {
+      * influenced by more factors, leading to unstable behavior. */
+     @Override
+     public void setVisibility(int visibility) {
++        if (visibility == VISIBLE) {
++            boolean showMeminfo = LauncherPrefs.RECENTS_MEMINFO.get(getContext());
++            if (!showMeminfo) visibility = GONE;
++        }
++
+         super.setVisibility(visibility);
+ 
+         if (visibility == VISIBLE)
+diff --git a/res/values/yaap_strings.xml b/res/values/yaap_strings.xml
+index 50107b0dba..b6b69336f6 100644
+--- a/res/values/yaap_strings.xml
++++ b/res/values/yaap_strings.xml
+@@ -126,6 +126,7 @@
+ 
+     <!-- Memory info -->
+     <string name="meminfo_text">%1$s Available | %2$s Total</string>
++    <string name="recents_meminfo_title">Memory info</string>
+ 
+     <!-- Settings Categories -->
+     <string name="category_home">Home Screen</string>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 0cd05d428b..fc0e3a3672 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -185,5 +185,11 @@
+             <intent android:action="android.settings.ACTION_CONTENT_SUGGESTIONS_SETTINGS" />
+         </androidx.preference.PreferenceScreen>
+ 
++        <SwitchPreferenceCompat
++            android:key="pref_recents_meminfo"
++            android:title="@string/recents_meminfo_title"
++            android:defaultValue="false"
++            android:persistent="true" />
++
+     </androidx.preference.PreferenceCategory>
+ </androidx.preference.PreferenceScreen>
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index 9d1e5653aa..dddde7beea 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -275,6 +275,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
+             }
+         @JvmField val ALLAPPS_ICON_CUSTOMIZATION = backedUpItem("pref_allapps_icon_customization", true)
+         @JvmField val APP_DRAWER_OPACITY = backedUpItem("pref_app_drawer_opacity", 60)
++        @JvmField val RECENTS_MEMINFO = backedUpItem("pref_recents_meminfo", false)
+         @JvmField val RECENTS_OPACITY = backedUpItem("pref_recents_opacity", 40)
+ 
+         @JvmField

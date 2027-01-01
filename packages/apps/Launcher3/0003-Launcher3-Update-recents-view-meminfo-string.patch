@@ -1,0 +1,24 @@
+From 3d95e42aac09a0fa3f65e1130d6ae694dca5fc94 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Tue, 27 Jun 2023 00:43:07 +0530
+Subject: [PATCH] Launcher3: Update recents view meminfo string
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ res/values/yaap_strings.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/res/values/yaap_strings.xml b/res/values/yaap_strings.xml
+index b6b69336f6..bf9942019f 100644
+--- a/res/values/yaap_strings.xml
++++ b/res/values/yaap_strings.xml
+@@ -125,7 +125,7 @@
+     <string name="pref_always_show_dots_summary">Never hide the page indicator dots</string>
+ 
+     <!-- Memory info -->
+-    <string name="meminfo_text">%1$s Available | %2$s Total</string>
++    <string name="meminfo_text">%1$s available | %2$s</string>
+     <string name="recents_meminfo_title">Memory info</string>
+ 
+     <!-- Settings Categories -->

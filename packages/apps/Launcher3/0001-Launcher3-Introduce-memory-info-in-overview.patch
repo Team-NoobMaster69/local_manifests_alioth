@@ -1,0 +1,729 @@
+From 5d4eb9604b35c9ae812852f1a6c6869a56e08a1a Mon Sep 17 00:00:00 2001
+From: LibXZR <i@xzr.moe>
+Date: Sat, 20 Dec 2025 22:50:59 +0100
+Subject: [PATCH] Launcher3: Introduce memory info in overview
+
+This is convenient for monitoring device status and many OEMs have their design for this. It's time to have our own one.
+
+[Vhmit]: Taken from DerpFest 17 and adapted to YAAP:
+- Find the view in rootView in RecentsActivity. The layout is not attached
+  yet there, so recents would crash with another launcher as the default.
+
+Signed-off-by: LibXZR <i@xzr.moe>
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../res/layout/fallback_recents_activity.xml  |   3 +
+ quickstep/res/layout/meminfo.xml              |   8 +
+ quickstep/res/layout/overview_panel.xml       |   3 +
+ .../uioverrides/QuickstepLauncher.java        |  14 +-
+ .../uioverrides/RecentsViewStateController.kt |   9 ++
+ .../states/BackgroundAppState.java            |   1 +
+ .../uioverrides/states/OverviewState.java     |   3 +-
+ .../android/quickstep/RecentsActivity.java    |  13 +-
+ .../FallbackRecentsStateController.java       |   4 +
+ .../fallback/FallbackRecentsView.java         |   6 +-
+ .../quickstep/fallback/RecentsState.kt        |  12 +-
+ .../quickstep/views/LauncherRecentsView.java  |   5 +-
+ .../android/quickstep/views/MemInfoView.java  | 153 ++++++++++++++++++
+ .../android/quickstep/views/RecentsView.java  |  12 +-
+ .../quickstep/views/RecentsViewContainer.java |   5 +
+ .../quickstep/window/RecentsWindowManager.kt  |  12 ++
+ res/values/yaap_dimens.xml                    |   4 +
+ res/values/yaap_strings.xml                   |   3 +
+ src/com/android/launcher3/DeviceProfile.java  |  12 ++
+ src/com/android/launcher3/LauncherState.java  |   1 +
+ 20 files changed, 271 insertions(+), 12 deletions(-)
+ create mode 100644 quickstep/res/layout/meminfo.xml
+ create mode 100644 quickstep/src/com/android/quickstep/views/MemInfoView.java
+
+diff --git a/quickstep/res/layout/fallback_recents_activity.xml b/quickstep/res/layout/fallback_recents_activity.xml
+index 65f606a4a4..55425b5ffa 100644
+--- a/quickstep/res/layout/fallback_recents_activity.xml
++++ b/quickstep/res/layout/fallback_recents_activity.xml
+@@ -57,5 +57,8 @@
+             layout="@layout/overview_empty_recents_message"
+             android:visibility="gone"/>
+ 
++        <include
++            layout="@layout/meminfo" />
++
+     </com.android.quickstep.fallback.RecentsDragLayer>
+ </com.android.launcher3.LauncherRootView>
+diff --git a/quickstep/res/layout/meminfo.xml b/quickstep/res/layout/meminfo.xml
+new file mode 100644
+index 0000000000..9baddc2945
+--- /dev/null
++++ b/quickstep/res/layout/meminfo.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<com.android.quickstep.views.MemInfoView xmlns:android="http://schemas.android.com/apk/res/android"
++    android:id="@+id/meminfo"
++    android:layout_width="wrap_content"
++    android:layout_height="wrap_content"
++    android:textColor="?android:attr/textColorPrimary"
++    android:textSize="12sp"
++    android:visibility="gone"/>
+diff --git a/quickstep/res/layout/overview_panel.xml b/quickstep/res/layout/overview_panel.xml
+index d03005a3fc..a49f87dfef 100644
+--- a/quickstep/res/layout/overview_panel.xml
++++ b/quickstep/res/layout/overview_panel.xml
+@@ -34,4 +34,7 @@
+         layout="@layout/overview_empty_recents_message"
+         android:visibility="gone"/>
+ 
++    <include
++        layout="@layout/meminfo" />
++
+ </merge>
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+index 53746a3a6f..7ad5d3f5ed 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+@@ -219,6 +219,7 @@ import com.android.quickstep.util.TraceStateLoggerHelper;
+ import com.android.quickstep.util.unfold.LauncherUnfoldTransitionController;
+ import com.android.quickstep.util.unfold.ProxyUnfoldTransitionProvider;
+ import com.android.quickstep.views.FloatingTaskView;
++import com.android.quickstep.views.MemInfoView;
+ import com.android.quickstep.views.OverviewActionsView;
+ import com.android.quickstep.views.RecentsView;
+ import com.android.quickstep.views.RecentsViewContainer;
+@@ -275,6 +276,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+     //   TaskbarInteractor it = mTaskbarInteractor;
+     //   if (ti != null) { ti.xxx(); }
+     private @Nullable volatile TaskbarInteractor mTaskbarInteractor;
++    private MemInfoView mMemInfoView;
+     // Will be updated when dragging from taskbar.
+     private @Nullable volatile UnfoldTransitionProgressProvider mUnfoldTransitionProgressProvider;
+     private @Nullable LauncherUnfoldAnimationController mLauncherUnfoldAnimationController;
+@@ -341,6 +343,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+         mDepthController.setSurfaceTransactionApplier(surfaceTransactionApplier);
+ 
+         mActionsView = findViewById(R.id.overview_actions_view);
++        mMemInfoView = findViewById(R.id.meminfo);
+         RecentsView<?, LauncherState> overviewPanel = getOverviewPanel();
+         SystemUiProxy systemUiProxy = SystemUiProxy.INSTANCE.get(this);
+         mSplitSelectStateController =
+@@ -357,13 +360,15 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+         ViewGroup emptyRecentsMessageView = findViewById(R.id.empty_recents_message_view);
+         overviewPanel.init(mActionsView, mSplitSelectStateController,
+                 mDesktopRecentsTransitionController, surfaceTransactionApplier,
+-                emptyRecentsMessageView);
++                emptyRecentsMessageView, mMemInfoView);
+         mSplitWithKeyboardShortcutController = new SplitWithKeyboardShortcutController(
+                 this, mSplitSelectStateController);
+         mSplitToWorkspaceController = new SplitToWorkspaceController(this,
+                 mSplitSelectStateController);
+         mActionsView.updateDimension(getDeviceProfile(), overviewPanel.getLastComputedTaskSize());
+         mActionsView.updateVerticalMargin(DisplayController.getNavigationMode(this));
++        mMemInfoView.setDp(getDeviceProfile());
++        mMemInfoView.updateVerticalMargin(DisplayController.getNavigationMode(this));
+ 
+         mAppTransitionManager = buildAppTransitionManager();
+         mAppTransitionManager.registerRemoteAnimations();
+@@ -1300,6 +1305,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+         return mActionsView;
+     }
+ 
++    public MemInfoView getMemInfoView() {
++        return mMemInfoView;
++    }
++
+     @Override
+     protected void closeOpenViews(boolean animate) {
+         super.closeOpenViews(animate);
+@@ -1412,6 +1421,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+             if (mActionsView != null) {
+                 mActionsView.updateVerticalMargin(info.getNavigationMode());
+             }
++            if (mMemInfoView != null) {
++                mMemInfoView.updateVerticalMargin(info.getNavigationMode());
++            }
+         }
+     }
+ 
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt b/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt
+index ca47719156..1e2d6b8537 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt
++++ b/quickstep/src/com/android/launcher3/uioverrides/RecentsViewStateController.kt
+@@ -21,6 +21,7 @@ import com.android.app.animation.Interpolators.FINAL_FRAME
+ import com.android.app.animation.Interpolators.INSTANT
+ import com.android.app.animation.Interpolators.LINEAR
+ import com.android.launcher3.LauncherState
++import com.android.launcher3.LauncherState.MEMINFO
+ import com.android.launcher3.anim.AnimatedFloat
+ import com.android.launcher3.anim.AnimatorListeners.forSuccessCallback
+ import com.android.launcher3.anim.PendingAnimation
+@@ -37,6 +38,7 @@ import com.android.launcher3.states.StateAnimationConfig.SKIP_OVERVIEW
+ import com.android.quickstep.util.AnimUtils
+ import com.android.quickstep.views.AddDesktopButton
+ import com.android.quickstep.views.ClearAllButton
++import com.android.quickstep.views.MemInfoView
+ import com.android.quickstep.views.RecentsView
+ import com.android.quickstep.views.RecentsView.ADJACENT_PAGE_HORIZONTAL_OFFSET
+ import com.android.quickstep.views.RecentsView.CONTENT_ALPHA
+@@ -302,6 +304,13 @@ class RecentsViewStateController(private val launcher: QuickstepLauncher) :
+                 LINEAR,
+             )
+         }
++        val memInfoAlpha = if (state.areElementsVisible(launcherUiState, MEMINFO)) 1f else 0f
++        propertySetter.setFloat(
++            launcher.getMemInfoView(),
++            MemInfoView.STATE_CTRL_ALPHA,
++            memInfoAlpha,
++            LINEAR
++        )
+     }
+ 
+     private fun getOverviewInterpolator(fromState: LauncherState, toState: LauncherState) =
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/states/BackgroundAppState.java b/quickstep/src/com/android/launcher3/uioverrides/states/BackgroundAppState.java
+index 691f1e8861..71d6f0f540 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/states/BackgroundAppState.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/states/BackgroundAppState.java
+@@ -82,6 +82,7 @@ public class BackgroundAppState extends OverviewState {
+     public int getVisibleElements(LauncherUiState launcherUiState) {
+         return super.getVisibleElements(launcherUiState)
+                 & ~OVERVIEW_ACTIONS
++                & ~MEMINFO
+                 & ~VERTICAL_SWIPE_INDICATOR
+                 & ~ADD_DESK_BUTTON;
+     }
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java b/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
+index 5cd2137ebf..4ff192a58a 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
+@@ -119,7 +119,7 @@ public class OverviewState extends LauncherState {
+ 
+     @Override
+     public int getVisibleElements(LauncherUiState launcherUiState) {
+-        int elements = OVERVIEW_ACTIONS | ADD_DESK_BUTTON;
++        int elements = OVERVIEW_ACTIONS | MEMINFO | ADD_DESK_BUTTON;
+         boolean showFloatingSearch;
+         DeviceProfile dp = launcherUiState.getDeviceProfileRef().getValue();
+         if (dp.getDeviceProperties().isPhone()) {
+@@ -135,6 +135,7 @@ public class OverviewState extends LauncherState {
+         if (showFloatingSearch) {
+             elements |= FLOATING_SEARCH_BAR;
+         }
++        elements |= MEMINFO;
+         if (launcherUiState.getSplitScreenUiState().isSplitSelectActive()) {
+             elements &= ~CLEAR_ALL_BUTTON & ~ADD_DESK_BUTTON;
+         }
+diff --git a/quickstep/src/com/android/quickstep/RecentsActivity.java b/quickstep/src/com/android/quickstep/RecentsActivity.java
+index 968ebfab8f..d606efda8e 100644
+--- a/quickstep/src/com/android/quickstep/RecentsActivity.java
++++ b/quickstep/src/com/android/quickstep/RecentsActivity.java
+@@ -74,6 +74,7 @@ import com.android.launcher3.anim.AnimatorPlaybackController;
+ import com.android.launcher3.anim.PendingAnimation;
+ import com.android.launcher3.compat.AccessibilityManagerCompat;
+ import com.android.launcher3.desktop.DesktopRecentsTransitionController;
++import com.android.launcher3.display.DisplayController;
+ import com.android.launcher3.model.data.ItemInfo;
+ import com.android.launcher3.statemanager.StateManager;
+ import com.android.launcher3.statemanager.StateManager.AtomicAnimationFactory;
+@@ -98,6 +99,7 @@ import com.android.quickstep.sysuiconnection.SysUIConnectionTracker;
+ import com.android.quickstep.util.RecentsAtomicAnimationFactory;
+ import com.android.quickstep.util.SurfaceTransactionApplier;
+ import com.android.quickstep.util.TraceStateLoggerHelper;
++import com.android.quickstep.views.MemInfoView;
+ import com.android.quickstep.views.OverviewActionsView;
+ import com.android.quickstep.views.RecentsView;
+ import com.android.quickstep.views.RecentsViewContainer;
+@@ -130,6 +132,7 @@ public final class RecentsActivity extends StatefulActivity<RecentsState> implem
+     private OverviewActionsView<?> mActionsView;
+     private SysUIConnectionTracker mSysUIConnectionTracker;
+     private @Nullable volatile TaskbarInteractor mTaskbarInteractor;
++    private MemInfoView mMemInfoView;
+ 
+     private StateManager<RecentsState, RecentsActivity> mStateManager;
+ 
+@@ -169,6 +172,7 @@ public final class RecentsActivity extends StatefulActivity<RecentsState> implem
+         mFallbackRecentsView = (FallbackActivityRecentsView) recentsViewStub.inflate();
+         mActionsView = rootView.findViewById(R.id.overview_actions_view);
+         ViewGroup emptyRecentsMessageView = rootView.findViewById(R.id.empty_recents_message_view);
++        mMemInfoView = rootView.findViewById(R.id.meminfo);
+ 
+         if (DesktopModeStatus.canEnterDesktopMode(this)) {
+             mDesktopRecentsTransitionController = new DesktopRecentsTransitionController(
+@@ -178,7 +182,10 @@ public final class RecentsActivity extends StatefulActivity<RecentsState> implem
+         }
+         mFallbackRecentsView.init(mActionsView, mSplitSelectStateController,
+                 mDesktopRecentsTransitionController, new SurfaceTransactionApplier(getRootView()),
+-                emptyRecentsMessageView);
++                emptyRecentsMessageView, mMemInfoView);
++
++        mMemInfoView.setDp(mDeviceProfile);
++        mMemInfoView.updateVerticalMargin(DisplayController.getNavigationMode(this));
+ 
+         setContentView(rootView);
+         rootView.getSysUiScrim().getSysUIProgress().updateValue(0);
+@@ -271,6 +278,10 @@ public final class RecentsActivity extends StatefulActivity<RecentsState> implem
+         return mActionsView;
+     }
+ 
++    public MemInfoView getMemInfoView() {
++        return mMemInfoView;
++    }
++
+     @Override
+     public void returnToHomescreenAfterFreeformShortcut() {
+         // No-op
+diff --git a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java
+index 909d68a269..1ffd6fc608 100644
+--- a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java
++++ b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsStateController.java
+@@ -53,6 +53,7 @@ import com.android.launcher3.statemanager.StateManager.StateHandler;
+ import com.android.launcher3.states.StateAnimationConfig;
+ import com.android.quickstep.views.AddDesktopButton;
+ import com.android.quickstep.views.ClearAllButton;
++import com.android.quickstep.views.MemInfoView;
+ import com.android.quickstep.views.RecentsView;
+ import com.android.quickstep.views.RecentsViewContainer;
+ 
+@@ -153,6 +154,9 @@ public class FallbackRecentsStateController implements StateHandler<RecentsState
+         setter.setFloat(mRecentsView, taskViewsFloat.first, isSplitSelectionState(state)
+                 ? mRecentsView.getSplitSelectTranslation() : 0, LINEAR);
+         setter.setFloat(mRecentsView, taskViewsFloat.second, 0, LINEAR);
++        float memInfoAlpha = state.hasMemInfoView() ? 1 : 0;
++        setter.setFloat(mRecentsViewContainer.getMemInfoView(), MemInfoView.STATE_CTRL_ALPHA,
++                memInfoAlpha, LINEAR);
+     }
+ 
+     private Interpolator getOverviewInterpolator(RecentsState toState) {
+diff --git a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java
+index 509e2f02fc..4d9ee97ec2 100644
+--- a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java
++++ b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java
+@@ -44,6 +44,7 @@ import com.android.quickstep.split.SplitSelectStateController;
+ import com.android.quickstep.util.GroupTask;
+ import com.android.quickstep.util.SingleTask;
+ import com.android.quickstep.util.SurfaceTransactionApplier;
++import com.android.quickstep.views.MemInfoView;
+ import com.android.quickstep.views.OverviewActionsView;
+ import com.android.quickstep.views.RecentsDismissUtils;
+ import com.android.quickstep.views.RecentsView;
+@@ -76,9 +77,10 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
+     public void init(OverviewActionsView actionsView, SplitSelectStateController splitController,
+             @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
+             SurfaceTransactionApplier surfaceTransactionApplier,
+-            @Nullable ViewGroup emptyRecentsMessageView) {
++            @Nullable ViewGroup emptyRecentsMessageView,
++            MemInfoView memInfoView) {
+         super.init(actionsView, splitController, desktopRecentsTransitionController,
+-                surfaceTransactionApplier, emptyRecentsMessageView);
++                surfaceTransactionApplier, emptyRecentsMessageView, memInfoView);
+         if (mContainer instanceof RecentsWindowManager) {
+             // These will be set during the state transition to DEFAULT
+             return;
+diff --git a/quickstep/src/com/android/quickstep/fallback/RecentsState.kt b/quickstep/src/com/android/quickstep/fallback/RecentsState.kt
+index 0e1657bc05..9948602cd3 100644
+--- a/quickstep/src/com/android/quickstep/fallback/RecentsState.kt
++++ b/quickstep/src/com/android/quickstep/fallback/RecentsState.kt
+@@ -85,6 +85,11 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
+     /** For this state, whether overview actions should be shown. */
+     fun hasOverviewActions() = hasFlag(FLAG_OVERVIEW_ACTIONS)
+ 
++    /**
++     * For this state, whether mem info view should be shown.
++     */
++    fun hasMemInfoView() = hasFlag(FLAG_MEMINFO)
++
+     /** For this state, whether live tile should be shown. */
+     fun hasLiveTile() = hasFlag(FLAG_LIVE_TILE)
+ 
+@@ -254,6 +259,7 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
+         private val FLAG_TASK_THUMBNAIL_SPLASH = BaseState.getFlag(8)
+         private val FLAG_ADD_DESK_BUTTON = BaseState.getFlag(9)
+         private val FLAG_IS_IN_OVERVIEW = BaseState.getFlag(10)
++        private val FLAG_MEMINFO = BaseState.getFlag(11)
+ 
+         private const val PREDICTIVE_BACK_DURATION = 1000L
+         private const val PREDICTIVE_BACK_MAX_RECENTS_SCALE_LAUNCH = 1.1f
+@@ -285,7 +291,8 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
+                     FLAG_RECENTS_VIEW_VISIBLE or
+                     FLAG_ADD_DESK_BUTTON or
+                     FLAG_IS_IN_OVERVIEW or
+-                    FLAG_IS_TASK_VIEW_INTERACTIVE),
++                    FLAG_IS_TASK_VIEW_INTERACTIVE or
++                    FLAG_MEMINFO),
+             )
+         @JvmField
+         val MODAL_TASK: RecentsState =
+@@ -298,7 +305,8 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
+                     FLAG_SCRIM or
+                     FLAG_LIVE_TILE or
+                     FLAG_RECENTS_VIEW_VISIBLE or
+-                    FLAG_IS_IN_OVERVIEW),
++                    FLAG_IS_IN_OVERVIEW or
++                    FLAG_MEMINFO),
+             )
+         @JvmField
+         val BACKGROUND_APP: RecentsState =
+diff --git a/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java b/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java
+index 1b0786164d..f349e9321e 100644
+--- a/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java
+@@ -83,9 +83,10 @@ public class LauncherRecentsView extends RecentsView<QuickstepLauncher, Launcher
+             SplitSelectStateController splitPlaceholderView,
+             @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
+             SurfaceTransactionApplier surfaceTransactionApplier,
+-            @Nullable ViewGroup emptyRecentsMessageView) {
++            @Nullable ViewGroup emptyRecentsMessageView,
++            MemInfoView memInfoView) {
+         super.init(actionsView, splitPlaceholderView, desktopRecentsTransitionController,
+-                surfaceTransactionApplier, emptyRecentsMessageView);
++                surfaceTransactionApplier, emptyRecentsMessageView, memInfoView);
+         setContentAlpha(0);
+     }
+ 
+diff --git a/quickstep/src/com/android/quickstep/views/MemInfoView.java b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+new file mode 100644
+index 0000000000..e13a6d5213
+--- /dev/null
++++ b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+@@ -0,0 +1,153 @@
++/*
++ * Copyright (C) 2022 Project Kaleidoscope
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.quickstep.views;
++
++import static com.android.launcher3.util.NavigationMode.THREE_BUTTONS;
++
++import android.app.ActivityManager;
++import android.content.Context;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.AttributeSet;
++import android.util.FloatProperty;
++import android.view.Gravity;
++import android.view.View;
++import android.widget.FrameLayout.LayoutParams;
++import android.widget.TextView;
++
++import com.android.launcher3.anim.AlphaUpdateListener;
++import com.android.launcher3.DeviceProfile;
++import com.android.launcher3.util.MultiValueAlpha;
++import com.android.launcher3.util.NavigationMode;
++import com.android.launcher3.R;
++
++import java.lang.Runnable;
++import java.math.BigDecimal;
++
++public class MemInfoView extends TextView {
++
++    // When to show GB instead of MB
++    private static final int UNIT_CONVERT_THRESHOLD = 1024; /* MiB */
++
++    private static final BigDecimal GB2MB = new BigDecimal(1024);
++
++    private static final int ALPHA_STATE_CTRL = 0;
++    public static final int ALPHA_FS_PROGRESS = 1;
++
++    public static final FloatProperty<MemInfoView> STATE_CTRL_ALPHA =
++            new FloatProperty<MemInfoView>("state control alpha") {
++                @Override
++                public Float get(MemInfoView view) {
++                    return view.getAlpha(ALPHA_STATE_CTRL);
++                }
++
++                @Override
++                public void setValue(MemInfoView view, float v) {
++                    view.setAlpha(ALPHA_STATE_CTRL, v);
++                }
++            };
++
++    private DeviceProfile mDp;
++    private MultiValueAlpha mAlpha;
++    private ActivityManager mActivityManager;
++
++    private Handler mHandler;
++    private MemInfoWorker mWorker;
++
++    private String mMemInfoText;
++
++    public MemInfoView(Context context, AttributeSet attrs) {
++        super(context, attrs);
++
++        mAlpha = new MultiValueAlpha(this, 2);
++        mAlpha.setUpdateVisibility(true);
++        mActivityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
++        mHandler = new Handler(Looper.getMainLooper());
++        mWorker = new MemInfoWorker();
++
++        mMemInfoText = context.getResources().getString(R.string.meminfo_text);
++    }
++
++    /* Hijack this method to detect visibility rather than
++     * onVisibilityChanged() because the the latter one can be
++     * influenced by more factors, leading to unstable behavior. */
++    @Override
++    public void setVisibility(int visibility) {
++        super.setVisibility(visibility);
++
++        if (visibility == VISIBLE)
++            mHandler.post(mWorker);
++        else
++            mHandler.removeCallbacks(mWorker);
++    }
++
++    public void setDp(DeviceProfile dp) {
++        mDp = dp;
++    }
++
++    public void setAlpha(int alphaType, float alpha) {
++        mAlpha.get(alphaType).setValue(alpha);
++    }
++
++    public float getAlpha(int alphaType) {
++        return mAlpha.get(alphaType).getValue();
++    }
++
++    public void updateVerticalMargin(NavigationMode mode) {
++        LayoutParams lp = (LayoutParams)getLayoutParams();
++        int bottomMargin;
++
++        if (mode == THREE_BUTTONS)
++            bottomMargin = mDp.memInfoMarginThreeButtonPx;
++        else
++            bottomMargin = mDp.memInfoMarginGesturePx;
++
++        lp.setMargins(lp.leftMargin, lp.topMargin, lp.rightMargin, bottomMargin);
++        lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
++    }
++
++    private String unitConvert(long valueMiB, boolean alignToGB) {
++        BigDecimal rawVal = new BigDecimal(valueMiB);
++
++        if (alignToGB)
++            return rawVal.divide(GB2MB, 0, BigDecimal.ROUND_UP) + " GB";
++
++        if (valueMiB > UNIT_CONVERT_THRESHOLD)
++            return rawVal.divide(GB2MB, 1, BigDecimal.ROUND_HALF_UP) + " GB";
++        else
++            return rawVal + " MB";
++    }
++
++    private void updateMemInfoText(long availMemMiB, long totalMemMiB) {
++        String text = String.format(mMemInfoText,
++            unitConvert(availMemMiB, false), unitConvert(totalMemMiB, true));
++        setText(text);
++    }
++
++    private class MemInfoWorker implements Runnable {
++        @Override
++        public void run() {
++            ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
++            mActivityManager.getMemoryInfo(memInfo);
++            long availMemMiB = memInfo.availMem / (1024 * 1024);
++            long totalMemMiB = memInfo.totalMem / (1024 * 1024);
++            updateMemInfoText(availMemMiB, totalMemMiB);
++
++            mHandler.postDelayed(this, 1000);
++        }
++    }
++}
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index 5de929c5c8..d2fe39ef20 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -807,6 +807,7 @@ public abstract class RecentsView<
+     private TaskView mMovingTaskView;
+ 
+     private OverviewActionsView mActionsView;
++    private MemInfoView mMemInfoView;
+ 
+     @Nullable
+     private DesktopRecentsTransitionController mDesktopRecentsTransitionController;
+@@ -1041,7 +1042,8 @@ public abstract class RecentsView<
+     public void init(OverviewActionsView actionsView, SplitSelectStateController splitController,
+             @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
+             SurfaceTransactionApplier surfaceTransactionApplier,
+-            @Nullable ViewGroup emptyRecentsMessageView) {
++            @Nullable ViewGroup emptyRecentsMessageView,
++            MemInfoView memInfoView) {
+         // OverviewActionsView related.
+         mIs3PLauncher = !mOverviewComponentObserver.isHomeAndOverviewSame();
+         mActionsView = actionsView;
+@@ -1078,6 +1080,7 @@ public abstract class RecentsView<
+         ViewEx.registerLifecycleTask(this,
+                 () -> mSystemUiProxy.getPipAnimationListeners().register(mIPipAnimationListener));
+         updateEmptyMessage();
++        mMemInfoView = memInfoView;
+     }
+ 
+     public SplitSelectStateController getSplitSelectController() {
+@@ -2121,8 +2124,11 @@ public abstract class RecentsView<
+         mClearAllButton.setFullscreenProgress(fullscreenProgress);
+ 
+         // Fade out the actions view quickly (0.1 range)
+-        mActionsView.getFullscreenAlpha().updateValue(
+-                mapToRange(fullscreenProgress, 0, 0.1f, 1f, 0f, LINEAR));
++        float alpha = mapToRange(fullscreenProgress, 0, 0.1f, 1f, 0f, LINEAR);
++        mActionsView.getFullscreenAlpha().updateValue(alpha);
++        if (mMemInfoView != null) {
++            mMemInfoView.setAlpha(MemInfoView.ALPHA_FS_PROGRESS, alpha);
++        }
+     }
+ 
+     private void updateTaskStackListenerState() {
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsViewContainer.java b/quickstep/src/com/android/quickstep/views/RecentsViewContainer.java
+index ca6fd95126..1d7001ba9a 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsViewContainer.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsViewContainer.java
+@@ -112,6 +112,11 @@ public interface RecentsViewContainer extends ActivityContext, RecentsViewContai
+      */
+     OverviewActionsView getActionsView();
+ 
++    /**
++     * Returns memory info view
++     */
++    MemInfoView getMemInfoView();
++
+     /**
+      * @see BaseActivity#addForceInvisibleFlag(int)
+      * @param flag {@link BaseActivity.InvisibilityFlags}
+diff --git a/quickstep/src/com/android/quickstep/window/RecentsWindowManager.kt b/quickstep/src/com/android/quickstep/window/RecentsWindowManager.kt
+index 0321ef851a..8877adff3d 100644
+--- a/quickstep/src/com/android/quickstep/window/RecentsWindowManager.kt
++++ b/quickstep/src/com/android/quickstep/window/RecentsWindowManager.kt
+@@ -132,6 +132,7 @@ import com.android.quickstep.util.RecentsAtomicAnimationFactory
+ import com.android.quickstep.util.RecentsWindowProtoLogProxy
+ import com.android.quickstep.util.SurfaceTransactionApplier
+ import com.android.quickstep.util.TraceStateLoggerHelper
++import com.android.quickstep.views.MemInfoView
+ import com.android.quickstep.views.OverviewActionsView
+ import com.android.quickstep.views.RecentsView
+ import com.android.quickstep.views.RecentsViewContainer
+@@ -209,6 +210,7 @@ constructor(
+     private var windowView: LauncherRootView? = null
+     private var actionsView: OverviewActionsView<*>? = null
+     private var scrimView: ScrimView? = null
++    private var memInfoView: MemInfoView? = null
+ 
+     private var callbacks: RecentsAnimationCallbacks? = null
+ 
+@@ -376,6 +378,7 @@ constructor(
+             actionsView = it.findViewById(R.id.overview_actions_view)
+             val emptyRecentsMessageView =
+                 it.findViewById<ViewGroup?>(R.id.empty_recents_message_view)
++            memInfoView = it.findViewById(R.id.meminfo)
+             recentsView =
+                 (it.findViewById<ViewStub>(R.id.overview_panel)
+                         .apply { layoutResource = R.layout.fallback_window_recents_view }
+@@ -392,12 +395,17 @@ constructor(
+                             ),
+                             SurfaceTransactionApplier(rootView),
+                             emptyRecentsMessageView,
++                            memInfoView,
+                         )
+                     }
+             actionsView?.apply {
+                 updateDimension(getDeviceProfile(), recentsView?.lastComputedTaskSize)
+                 updateVerticalMargin(DisplayController.getNavigationMode(this@RecentsWindowManager))
+             }
++            memInfoView?.apply {
++                setDp(getDeviceProfile())
++                updateVerticalMargin(DisplayController.getNavigationMode(this@RecentsWindowManager))
++            }
+             scrimView = it.findViewById(R.id.scrim_view)
+             dragLayer = it.findViewById(R.id.drag_layer)
+ 
+@@ -964,6 +972,10 @@ constructor(
+ 
+     override fun getActionsView() = actionsView
+ 
++    override fun getMemInfoView(): MemInfoView? {
++        return memInfoView
++    }
++
+     override fun addForceInvisibleFlag(flag: Int) {}
+ 
+     override fun clearForceInvisibleFlag(flag: Int) {}
+diff --git a/res/values/yaap_dimens.xml b/res/values/yaap_dimens.xml
+index b9e3cd15f0..903c47dd39 100644
+--- a/res/values/yaap_dimens.xml
++++ b/res/values/yaap_dimens.xml
+@@ -19,4 +19,8 @@
+     <!-- Burn-in protection shift amounts -->
+     <dimen name="burn_in_protection_horizontal_shift">12dp</dimen>
+     <dimen name="burn_in_protection_vertical_shift">6dp</dimen>
++
++    <!-- Meminfo in overview -->
++    <dimen name="meminfo_bottom_margin_gesture">15dp</dimen>
++    <dimen name="meminfo_bottom_margin_three_button">15dp</dimen>
+ </resources>
+diff --git a/res/values/yaap_strings.xml b/res/values/yaap_strings.xml
+index 0ebd96a458..50107b0dba 100644
+--- a/res/values/yaap_strings.xml
++++ b/res/values/yaap_strings.xml
+@@ -124,6 +124,9 @@
+     <string name="pref_always_show_dots_title">Always show dots</string>
+     <string name="pref_always_show_dots_summary">Never hide the page indicator dots</string>
+ 
++    <!-- Memory info -->
++    <string name="meminfo_text">%1$s Available | %2$s Total</string>
++
+     <!-- Settings Categories -->
+     <string name="category_home">Home Screen</string>
+     <string name="category_icon">Icons</string>
+diff --git a/src/com/android/launcher3/DeviceProfile.java b/src/com/android/launcher3/DeviceProfile.java
+index 00cca79b74..2abf3f1010 100644
+--- a/src/com/android/launcher3/DeviceProfile.java
++++ b/src/com/android/launcher3/DeviceProfile.java
+@@ -119,6 +119,11 @@ public class DeviceProfile {
+     public final InvariantDeviceProfile inv;
+     private final BottomSheetProfile mBottomSheetProfile;
+     private FolderProfile mFolderProfile;
++
++    // Meminfo in overview
++    public int memInfoMarginGesturePx;
++    public int memInfoMarginThreeButtonPx;
++
+     private AllAppsProfile mAllAppsProfile;
+     private final OverviewProfile overviewProfile;
+ 
+@@ -187,6 +192,8 @@ public class DeviceProfile {
+         mTypeIndex = 0;
+         mIsResponsiveGrid = false;
+         mDropTargetProfile = new DropTargetProfile(0, 0, 0, 0, 0, 0, 0, 0, 0);
++        memInfoMarginGesturePx = 0;
++        memInfoMarginThreeButtonPx = 0;
+         mViewScaleProvider = null;
+         mAllAppsProfile = new AllAppsProfile(new Point(0, 0), 0, 0, 0f, 0, 0, 0, 0, 0, 0,
+                 new Rect(), 0, 0);
+@@ -293,6 +300,11 @@ public class DeviceProfile {
+                         qsbHeight
+                 );
+ 
++        memInfoMarginGesturePx = res.getDimensionPixelSize(
++                R.dimen.meminfo_bottom_margin_gesture);
++        memInfoMarginThreeButtonPx = res.getDimensionPixelSize(
++                R.dimen.meminfo_bottom_margin_three_button);
++
+         int allAppsTopPadding = mDeviceProperties.getInsets().top;
+ 
+         // Needs to be calculated after hotseatBarSizePx is correct,
+diff --git a/src/com/android/launcher3/LauncherState.java b/src/com/android/launcher3/LauncherState.java
+index f081406f4e..3826ea596f 100644
+--- a/src/com/android/launcher3/LauncherState.java
++++ b/src/com/android/launcher3/LauncherState.java
+@@ -75,6 +75,7 @@ public abstract class LauncherState implements BaseState<LauncherState> {
+     public static final int SPLIT_PLACHOLDER_VIEW = 1 << 6;
+     public static final int FLOATING_SEARCH_BAR = 1 << 7;
+     public static final int ADD_DESK_BUTTON = 1 << 8;
++    public static final int MEMINFO = 1 << 9;
+ 
+     // Flag indicating workspace has multiple pages visible.
+     public static final int FLAG_MULTI_PAGE = BaseState.getFlag(0);

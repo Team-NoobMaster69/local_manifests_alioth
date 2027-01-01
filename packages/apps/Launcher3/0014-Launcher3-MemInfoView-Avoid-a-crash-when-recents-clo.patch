@@ -1,0 +1,43 @@
+From 72bc340e1fa585505180aaca0573ba2bbfc29175 Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Fri, 1 Jan 2027 11:02:32 -0300
+Subject: [PATCH] Launcher3: MemInfoView: Avoid a crash when recents closes
+
+The view clears its handler on the main thread while the worker may still
+be using it on the model thread. Keep a local reference in the worker, like
+the Kotlin version of crDroid does.
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../src/com/android/quickstep/views/MemInfoView.java   | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/views/MemInfoView.java b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+index fabcc45b72..65e8dbb8e1 100644
+--- a/quickstep/src/com/android/quickstep/views/MemInfoView.java
++++ b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+@@ -71,7 +71,8 @@ public class MemInfoView extends TextView implements Insettable {
+     private MultiValueAlpha mAlpha;
+     private ActivityManager mActivityManager;
+ 
+-    private Handler mHandler;
++    // Set on the main thread and read by the worker
++    private volatile Handler mHandler;
+ 
+     private String mMemInfoText;
+ 
+@@ -264,9 +265,10 @@ public class MemInfoView extends TextView implements Insettable {
+ 
+             MAIN_EXECUTOR.getHandler().post(() -> view.setText(text));
+ 
+-            if (view.mHandler != null) {
+-                view.mHandler.removeCallbacks(this);
+-                view.mHandler.postDelayed(this, 3000);
++            final Handler handler = view.mHandler;
++            if (handler != null) {
++                handler.removeCallbacks(this);
++                handler.postDelayed(this, 3000);
+             }
+         }
+     }

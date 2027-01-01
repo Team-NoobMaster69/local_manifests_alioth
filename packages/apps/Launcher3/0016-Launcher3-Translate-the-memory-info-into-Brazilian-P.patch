@@ -1,0 +1,46 @@
+From b70cae0b5152dc7c67d73c397ae7f57fa6aab510 Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Fri, 1 Jan 2027 12:12:42 -0300
+Subject: [PATCH] Launcher3: Translate the memory info into Brazilian
+ Portuguese
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ res/values-pt/yaap_strings.xml | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+ create mode 100644 res/values-pt/yaap_strings.xml
+
+diff --git a/res/values-pt/yaap_strings.xml b/res/values-pt/yaap_strings.xml
+new file mode 100644
+index 0000000000..5c0f754dc3
+--- /dev/null
++++ b/res/values-pt/yaap_strings.xml
+@@ -0,0 +1,27 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++/*
++* Copyright (C) 2022 Paranoid Android
++*
++* Licensed under the Apache License, Version 2.0 (the "License");
++* you may not use this file except in compliance with the License.
++* You may obtain a copy of the License at
++*
++*      http://www.apache.org/licenses/LICENSE-2.0
++*
++* Unless required by applicable law or agreed to in writing, software
++* distributed under the License is distributed on an "AS IS" BASIS,
++* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++* See the License for the specific language governing permissions and
++* limitations under the License.
++*/
++-->
++
++<resources>
++
++    <!-- Memory info -->
++    <string name="meminfo_text">%1$s livres</string>
++    <string name="meminfo_zram_text">RAM %1$s livres | ZRAM %2$s livres</string>
++    <string name="recents_meminfo_title">Informações da memória</string>
++    <string name="recents_meminfo_summary">Mostrar RAM e ZRAM livres nos recentes</string>
++</resources>

@@ -1,0 +1,65 @@
+From d6b7eb3b518c57f221f6def71a2178dd6979fe1d Mon Sep 17 00:00:00 2001
+From: Adithya R <gh0strider.2k18.reborn@gmail.com>
+Date: Mon, 18 Aug 2025 22:17:35 +0530
+Subject: [PATCH] Launcher3: Improve meminfo view color
+
+Before: https://ibb.co/zh6s23vL
+After: https://ibb.co/jkbV7Cjy
+
+Also add a summary to the settings pref while we're at it.
+
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ quickstep/res/layout/meminfo.xml | 2 +-
+ res/color/meminfo_bg.xml         | 2 +-
+ res/values/yaap_strings.xml      | 1 +
+ res/xml/launcher_preferences.xml | 1 +
+ 4 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/quickstep/res/layout/meminfo.xml b/quickstep/res/layout/meminfo.xml
+index 63c7eb882e..9f43bf0611 100644
+--- a/quickstep/res/layout/meminfo.xml
++++ b/quickstep/res/layout/meminfo.xml
+@@ -3,7 +3,7 @@
+     android:id="@+id/meminfo"
+     android:layout_width="wrap_content"
+     android:layout_height="wrap_content"
+-    android:textColor="?android:attr/textColorPrimary"
++    android:textColor="@color/materialColorOnSecondaryContainer"
+     android:textSize="12sp"
+     android:background="@drawable/meminfo_bg"
+     android:paddingHorizontal="8dp"
+diff --git a/res/color/meminfo_bg.xml b/res/color/meminfo_bg.xml
+index 7d5fc37a31..9f723415f8 100644
+--- a/res/color/meminfo_bg.xml
++++ b/res/color/meminfo_bg.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <selector xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item android:alpha="0.25" android:color="?android:attr/colorAccent" />
++    <item android:alpha="0.5" android:color="@color/materialColorSecondaryContainer" />
+ </selector>
+diff --git a/res/values/yaap_strings.xml b/res/values/yaap_strings.xml
+index bf9942019f..46a5902dbb 100644
+--- a/res/values/yaap_strings.xml
++++ b/res/values/yaap_strings.xml
+@@ -127,6 +127,7 @@
+     <!-- Memory info -->
+     <string name="meminfo_text">%1$s available | %2$s</string>
+     <string name="recents_meminfo_title">Memory info</string>
++    <string name="recents_meminfo_summary">Show RAM usage at the bottom</string>
+ 
+     <!-- Settings Categories -->
+     <string name="category_home">Home Screen</string>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index fc0e3a3672..063e10c596 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -188,6 +188,7 @@
+         <SwitchPreferenceCompat
+             android:key="pref_recents_meminfo"
+             android:title="@string/recents_meminfo_title"
++            android:summary="@string/recents_meminfo_summary"
+             android:defaultValue="false"
+             android:persistent="true" />
+ 

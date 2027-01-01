@@ -1,0 +1,49 @@
+From 58939c022f2749d1901cd8c4be9fdcf83f3a1efe Mon Sep 17 00:00:00 2001
+From: Rizky Benggolo <travarilo@gmail.com>
+Date: Fri, 23 Dec 2022 15:26:04 +0000
+Subject: [PATCH] Launcher3: Add background chip for memory info view
+
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ quickstep/res/layout/meminfo.xml | 4 ++++
+ res/color/meminfo_bg.xml         | 4 ++++
+ res/drawable/meminfo_bg.xml      | 6 ++++++
+ 3 files changed, 14 insertions(+)
+ create mode 100644 res/color/meminfo_bg.xml
+ create mode 100644 res/drawable/meminfo_bg.xml
+
+diff --git a/quickstep/res/layout/meminfo.xml b/quickstep/res/layout/meminfo.xml
+index 9baddc2945..63c7eb882e 100644
+--- a/quickstep/res/layout/meminfo.xml
++++ b/quickstep/res/layout/meminfo.xml
+@@ -5,4 +5,8 @@
+     android:layout_height="wrap_content"
+     android:textColor="?android:attr/textColorPrimary"
+     android:textSize="12sp"
++    android:background="@drawable/meminfo_bg"
++    android:paddingHorizontal="8dp"
++    android:paddingVertical="2dp"
++    android:gravity="center_vertical"
+     android:visibility="gone"/>
+diff --git a/res/color/meminfo_bg.xml b/res/color/meminfo_bg.xml
+new file mode 100644
+index 0000000000..7d5fc37a31
+--- /dev/null
++++ b/res/color/meminfo_bg.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:alpha="0.25" android:color="?android:attr/colorAccent" />
++</selector>
+diff --git a/res/drawable/meminfo_bg.xml b/res/drawable/meminfo_bg.xml
+new file mode 100644
+index 0000000000..39b121822c
+--- /dev/null
++++ b/res/drawable/meminfo_bg.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="rectangle">
++    <solid android:color="@color/meminfo_bg" />
++    <corners android:radius="28dp"/>
++</shape>

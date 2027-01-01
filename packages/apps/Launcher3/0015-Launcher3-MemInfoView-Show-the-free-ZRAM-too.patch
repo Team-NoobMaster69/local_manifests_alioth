@@ -1,0 +1,129 @@
+From b58eb8d56010f9c1b04cd331c43c5517479bcdf4 Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Fri, 1 Jan 2027 11:58:50 -0300
+Subject: [PATCH] Launcher3: MemInfoView: Show the free ZRAM too
+
+Show how much more data fits in ZRAM next to the free RAM, and drop the
+total, as only what is free changes. Devices without ZRAM keep showing
+just the RAM.
+
+Also use smaller corners in the background, so that it looks like a rounded
+rectangle.
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../android/quickstep/views/MemInfoView.java  | 37 +++++--------------
+ res/drawable/meminfo_bg.xml                   |  2 +-
+ res/values/yaap_strings.xml                   |  5 ++-
+ 3 files changed, 13 insertions(+), 31 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/views/MemInfoView.java b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+index 65e8dbb8e1..9673db926d 100644
+--- a/quickstep/src/com/android/quickstep/views/MemInfoView.java
++++ b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+@@ -45,7 +45,6 @@ import com.android.launcher3.util.NavigationMode;
+ 
+ import java.lang.ref.WeakReference;
+ import java.util.List;
+-import java.util.Locale;
+ 
+ public class MemInfoView extends TextView implements Insettable {
+ 
+@@ -74,15 +73,10 @@ public class MemInfoView extends TextView implements Insettable {
+     // Set on the main thread and read by the worker
+     private volatile Handler mHandler;
+ 
+-    private String mMemInfoText;
+-
+-    private ActivityManager.MemoryInfo memInfo;
+     private MemInfoReader mMemInfoReader;
+ 
+     private Context mContext;
+ 
+-    String mTotalResult;
+-
+     private int mOriginalPaddingLeft;
+     private int mOriginalPaddingRight;
+ 
+@@ -95,11 +89,7 @@ public class MemInfoView extends TextView implements Insettable {
+         mAlpha = new MultiValueAlpha(this, 2);
+         mAlpha.setUpdateVisibility(true);
+         mActivityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+-        memInfo = new ActivityManager.MemoryInfo();
+         mMemInfoReader = new MemInfoReader();
+-        mTotalResult = formatTotalMemory();
+-
+-        mMemInfoText = context.getResources().getString(R.string.meminfo_text);
+         setListener(context);
+ 
+         // Store original padding from XML (read after super() which applies XML attributes)
+@@ -178,22 +168,6 @@ public class MemInfoView extends TextView implements Insettable {
+         lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
+     }
+ 
+-    private String formatTotalMemory() {
+-        mActivityManager.getMemoryInfo(memInfo);
+-        double totalMemoryGB = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0);
+-        int roundedMemoryGB = roundToNearestKnownRamSize(totalMemoryGB);
+-        return roundedMemoryGB + " GB";
+-    }
+-
+-    private int roundToNearestKnownRamSize(double memoryGB) {
+-        int[] knownSizes = {1, 2, 3, 4, 6, 8, 10, 12, 16, 32, 48, 64};
+-        if (memoryGB <= 0) return 1;
+-        for (int size : knownSizes) {
+-            if (memoryGB <= size) return size;
+-        }
+-        return knownSizes[knownSizes.length - 1];
+-    }
+-
+     public void setListener(Context context) {
+         setOnClickListener(view -> {
+             Intent intent = new Intent(Intent.ACTION_MAIN);
+@@ -260,8 +234,15 @@ public class MemInfoView extends TextView implements Insettable {
+                     + view.getTotalBackgroundMemory();
+ 
+             String availResult = Formatter.formatShortFileSize(view.mContext, freeMemory);
+-            String text = String.format(Locale.getDefault(), view.mMemInfoText, availResult,
+-                    view.mTotalResult);
++            final String text;
++            if (view.mMemInfoReader.getSwapTotalSizeKb() > 0) {
++                // Swap is ZRAM on Android. This is how much more data fits in it
++                long freeZram = view.mMemInfoReader.getSwapFreeSizeKb() * 1024L;
++                text = view.mContext.getString(R.string.meminfo_zram_text, availResult,
++                        Formatter.formatShortFileSize(view.mContext, freeZram));
++            } else {
++                text = view.mContext.getString(R.string.meminfo_text, availResult);
++            }
+ 
+             MAIN_EXECUTOR.getHandler().post(() -> view.setText(text));
+ 
+diff --git a/res/drawable/meminfo_bg.xml b/res/drawable/meminfo_bg.xml
+index 39b121822c..2f934d0727 100644
+--- a/res/drawable/meminfo_bg.xml
++++ b/res/drawable/meminfo_bg.xml
+@@ -2,5 +2,5 @@
+ <shape xmlns:android="http://schemas.android.com/apk/res/android"
+     android:shape="rectangle">
+     <solid android:color="@color/meminfo_bg" />
+-    <corners android:radius="28dp"/>
++    <corners android:radius="8dp"/>
+ </shape>
+diff --git a/res/values/yaap_strings.xml b/res/values/yaap_strings.xml
+index 46a5902dbb..04e7f62422 100644
+--- a/res/values/yaap_strings.xml
++++ b/res/values/yaap_strings.xml
+@@ -125,9 +125,10 @@
+     <string name="pref_always_show_dots_summary">Never hide the page indicator dots</string>
+ 
+     <!-- Memory info -->
+-    <string name="meminfo_text">%1$s available | %2$s</string>
++    <string name="meminfo_text">%1$s free</string>
++    <string name="meminfo_zram_text">RAM %1$s free | ZRAM %2$s free</string>
+     <string name="recents_meminfo_title">Memory info</string>
+-    <string name="recents_meminfo_summary">Show RAM usage at the bottom</string>
++    <string name="recents_meminfo_summary">Show free RAM and ZRAM at the bottom</string>
+ 
+     <!-- Settings Categories -->
+     <string name="category_home">Home Screen</string>
