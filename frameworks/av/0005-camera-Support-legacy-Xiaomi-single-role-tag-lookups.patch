@@ -1,0 +1,49 @@
+From dc1ed0358de490f1863685407160665071de6fe1 Mon Sep 17 00:00:00 2001
+From: johnmart19 <johnivan19999@gmail.com>
+Date: Wed, 9 Sep 2026 16:21:29 +0000
+Subject: [PATCH] camera: Support legacy Xiaomi single-role tag lookups
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Newer Xiaomi camera clients request com.xiaomi.cameraid.role.cameraIds, while older HALs expose the single int32 role as cameraId. Resolve the missing plural name to that legacy tag only within this exact vendor section and only when its type is int32.
+
+An existing cameraIds tag always wins. Other sections, missing legacy tags and incompatible types retain the existing lookup behavior. This is a lookup alias: provider tag enumeration, IDs and metadata contents are unchanged.
+
+Validation: libcamera_client built successfully for lineage_alioth-cp2a-user (ARM and ARM64).
+
+The old Tag name 'cameraIds' does not exist error appears zero times in three captured logs.
+
+The HAL still exposes legacy cameraId as int32[1], which matches the alias’s intended contract.
+
+Co-authored-by: OpenAI Codex <codex@openai.com>
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ camera/VendorTagDescriptor.cpp | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/camera/VendorTagDescriptor.cpp b/camera/VendorTagDescriptor.cpp
+index c12a1a1..f8352e4 100644
+--- a/camera/VendorTagDescriptor.cpp
++++ b/camera/VendorTagDescriptor.cpp
+@@ -304,6 +304,17 @@ status_t VendorTagDescriptor::lookupTag(const String8& name, const String8& sect
+     }
+ 
+     ssize_t nameIndex = mReverseMapping[index]->indexOfKey(name);
++    // Older Xiaomi HALs expose one role as cameraId. Newer clients read the
++    // same int32 metadata as a role array, which can contain a single entry.
++    // Prefer the actual array tag when the provider implements it.
++    if (nameIndex < 0 && section == String8("com.xiaomi.cameraid.role") &&
++            name == String8("cameraIds")) {
++        const ssize_t legacyIndex = mReverseMapping[index]->indexOfKey(String8("cameraId"));
++        if (legacyIndex >= 0 &&
++                getTagType(mReverseMapping[index]->valueAt(legacyIndex)) == TYPE_INT32) {
++            nameIndex = legacyIndex;
++        }
++    }
+     if (nameIndex < 0) {
+         ALOGE("%s: Tag name '%s' does not exist.", __FUNCTION__, name.c_str());
+         return BAD_VALUE;
+-- 
+2.43.0
+

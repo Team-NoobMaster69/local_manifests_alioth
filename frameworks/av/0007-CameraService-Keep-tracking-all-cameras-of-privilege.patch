@@ -1,0 +1,91 @@
+From f459918b978ec4cb468ac1316a6127ba13e72637 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Fri, 25 Dec 2026 08:24:53 +0530
+Subject: [PATCH] CameraService: Keep tracking all cameras of privileged
+ clients
+
+Clearing the evicted list in finishConnectLocked() dropped clients that
+were still open from the active list, so they were never closed when the
+app died. Register privileged clients without cost and conflicts instead.
+Same camera ID is still evicted as usual.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ .../camera/libcameraservice/CameraService.cpp | 25 +++++++++----------
+ 1 file changed, 12 insertions(+), 13 deletions(-)
+
+diff --git a/services/camera/libcameraservice/CameraService.cpp b/services/camera/libcameraservice/CameraService.cpp
+index 7836cf7..06da4dc 100644
+--- a/services/camera/libcameraservice/CameraService.cpp
++++ b/services/camera/libcameraservice/CameraService.cpp
+@@ -1977,7 +1977,8 @@ status_t CameraService::checkIfDeviceIsUsable(const std::string& cameraId) const
+     return NO_ERROR;
+ }
+ 
+-bool isPrivilegedClient(const std::string &packageName) {
++static bool isPrivilegedClient(const std::string &packageName) {
++    if (packageName.empty()) return false;
+     std::vector<std::string> privilegedClientList = android::base::Split(
+             android::base::GetProperty("persist.vendor.camera.privapp.list", ""), ",");
+     auto it = std::find(privilegedClientList.begin(), privilegedClientList.end(),
+@@ -1994,10 +1995,6 @@ void CameraService::finishConnectLocked(const sp<BasicClient>& client,
+                     oomScoreOffset, systemNativeClient);
+     auto evicted = mActiveClientManager.addAndEvict(clientDescriptor);
+ 
+-    if (isPrivilegedClient(client->getPackageName())) {
+-        evicted.clear();
+-    }
+-
+     logConnected(desc->getKey(), static_cast<int>(desc->getOwnerId()),
+             client->getPackageName());
+ 
+@@ -2085,6 +2082,12 @@ status_t CameraService::handleEvictionsLocked(const std::string& cameraId, int c
+             return BAD_VALUE;
+         }
+ 
++        // Let the camera HAL manage conflicts for privileged clients
++        const bool privilegedClient = isPrivilegedClient(packageName);
++        const int32_t cost = privilegedClient ? 0 : static_cast<int32_t>(state->getCost());
++        const std::set<std::string> conflicting =
++                privilegedClient ? std::set<std::string>{} : state->getConflicting();
++
+         sp<IServiceManager> sm = defaultServiceManager();
+         sp<IBinder> binder = sm->checkService(String16(kProcessInfoServiceName));
+         if (!binder && isAutomotivePrivilegedClient(getCallingUid())) {
+@@ -2096,8 +2099,8 @@ status_t CameraService::handleEvictionsLocked(const std::string& cameraId, int c
+             // score and state as PROCESS_STATE_BOUND_TOP as such automotive apps need to be
+             // visible on the top.
+             clientDescriptor = CameraClientManager::makeClientDescriptor(cameraId,
+-                    sp<BasicClient>{nullptr}, static_cast<int32_t>(state->getCost()),
+-                    state->getConflicting(), resource_policy::NATIVE_ADJ, clientPid,
++                    sp<BasicClient>{nullptr}, cost,
++                    conflicting, resource_policy::NATIVE_ADJ, clientPid,
+                     ActivityManager::PROCESS_STATE_BOUND_TOP, oomScoreOffset, systemNativeClient,
+                     sharedMode);
+         } else {
+@@ -2133,8 +2136,8 @@ status_t CameraService::handleEvictionsLocked(const std::string& cameraId, int c
+             // since we might need it later on new handleEvictionsLocked and
+             // ProcessInfoService would not take that into account.
+             clientDescriptor = CameraClientManager::makeClientDescriptor(cameraId,
+-                    sp<BasicClient>{nullptr}, static_cast<int32_t>(state->getCost()),
+-                    state->getConflicting(), actualScore, clientPid, actualState,
++                    sp<BasicClient>{nullptr}, cost,
++                    conflicting, actualScore, clientPid, actualState,
+                     oomScoreOffset, systemNativeClient, sharedMode);
+         }
+ 
+@@ -2143,10 +2146,6 @@ status_t CameraService::handleEvictionsLocked(const std::string& cameraId, int c
+         // Find clients that would be evicted
+         auto evicted = mActiveClientManager.wouldEvict(clientDescriptor);
+ 
+-        if (isPrivilegedClient(packageName)) {
+-            evicted.clear();
+-        }
+-
+         // If the incoming client was 'evicted,' higher priority clients have the camera in the
+         // background, so we cannot do evictions
+         if (std::find(evicted.begin(), evicted.end(), clientDescriptor) != evicted.end()) {
+-- 
+2.43.0
+

@@ -1,0 +1,42 @@
+From f29309958373931e3596dede25a767f8fc54f22c Mon Sep 17 00:00:00 2001
+From: Vhmit <viktor.9630@protonmail.com>
+Date: Fri, 1 Jan 2027 07:29:29 -0300
+Subject: [PATCH] Camera: Do not crash while the application is being created
+
+shouldExposeAuxCamera() reads the package lists from the resources of
+the current application, which is null until attachBaseContext() returns.
+Apps that list the cameras from there, like the MIUI camera, die on
+start:
+
+  NullPointerException: Attempt to invoke virtual method 'Resources
+  Application.getResources()' on a null object reference
+      at android.hardware.Camera.shouldExposeAuxCamera(Camera.java:305)
+  IllegalStateException: Failed to register a camera service listener
+
+The package name is not known at that point either, so expose all the
+cameras, like LineageOS does.
+
+Assisted-by: LLM
+Signed-off-by: Vhmit <viktor.9630@protonmail.com>
+---
+ core/java/android/hardware/Camera.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/core/java/android/hardware/Camera.java b/core/java/android/hardware/Camera.java
+index ea75c0d8..df0d7e0e 100644
+--- a/core/java/android/hardware/Camera.java
++++ b/core/java/android/hardware/Camera.java
+@@ -296,6 +296,10 @@ public class Camera {
+          * if the package name does not falls in this bucket
+          */
+         String packageName = ActivityThread.currentOpPackageName();
++        // The application is not available yet while it is being created
++        if (packageName == null) {
++            return true;
++        }
+         List<String> packageList = new ArrayList<>(Arrays.asList(
+                 SystemProperties.get("vendor.camera.aux.packagelist", packageName).split(",")));
+         List<String> packageBlacklist = new ArrayList<>(Arrays.asList(
+-- 
+2.43.0
+
